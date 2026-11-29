@@ -1,0 +1,20 @@
+require('dotenv').config();
+const express=require('express');
+const routes=require('./src/routes');
+const app=express();
+app.disable('x-powered-by');
+app.use(express.json({limit:'100kb'}));
+app.get('/',(req,res)=>res.json({message:'Vehicle Service Management API',version:'1.0.0'}));
+app.use('/api',routes);
+app.use((req,res)=>res.status(404).json({message:'Endpoint not found'}));
+app.use((err,req,res,next)=>{
+ if(res.headersSent) return next(err);
+ if(err.code==='ER_DUP_ENTRY') return res.status(409).json({message:'Duplicate record'});
+ if(err.code==='ER_ROW_IS_REFERENCED_2') return res.status(409).json({message:'Record has service booking history'});
+ if(err.code==='ER_NO_REFERENCED_ROW_2') return res.status(409).json({message:'Referenced record does not exist'});
+ if(['ER_LOCK_DEADLOCK','ER_LOCK_WAIT_TIMEOUT'].includes(err.code)) return res.status(409).json({message:'Concurrent change; retry request'});
+ if(err.code==='ER_CHECK_CONSTRAINT_VIOLATED') return res.status(400).json({message:'Database constraint rejected input'});
+ if(err.status && err.status>=400 && err.status<500) return res.status(err.status).json({message:err.type==='entity.parse.failed'?'Malformed JSON':err.message});
+ console.error(err.code||err.message); res.status(500).json({message:'Internal server error'});
+});
+module.exports=app;
